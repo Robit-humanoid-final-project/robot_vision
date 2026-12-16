@@ -32,8 +32,6 @@ class VisionMessageBuilder:
                 if y2 >= frame_h - pad_y - 1:
                     detection_edge_flags |= VSFeedback.BALL_EDGE_BOTTOM
                 ball_edge_flags |= detection_edge_flags
-                if detection_edge_flags:
-                    continue
                 distance = self.distance_estimator.compute_distance_A(
                     bbox=detection["bbox"],
                     width=self.distance_estimator.ball_width,
