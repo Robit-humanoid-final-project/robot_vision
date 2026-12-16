@@ -18,6 +18,17 @@ class VisionMessageBuilder:
             detection_id += 1
 
             if class_id == 0:
+                x1, y1, x2, y2 = detection["bbox"]
+                frame_h, frame_w = result.processed_image.shape[:2]
+                pad_x, pad_y = result.letterbox_pad
+                ball_touches_frame_edge = (
+                    x1 <= pad_x + 1
+                    or y1 <= pad_y + 1
+                    or x2 >= frame_w - pad_x - 1
+                    or y2 >= frame_h - pad_y - 1
+                )
+                if ball_touches_frame_edge:
+                    continue
                 distance = self.distance_estimator.compute_distance_A(
                     bbox=detection["bbox"],
                     width=self.distance_estimator.ball_width,
