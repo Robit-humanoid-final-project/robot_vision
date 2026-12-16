@@ -10,7 +10,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSHistoryPolicy, QoSProfile
 from sensor_msgs.msg import Image
 
-from humanoid_interfaces.msg import Vision2LocalObserv
+from humanoid_interfaces.msg import VSFeedback, Vision2LocalObserv
 from insta360_usb_cam.msg import PanTiltStatusMsgs
 from robot_vision.detector import Detector
 from robot_vision.distance_estimator import DistanceEstimator
@@ -30,9 +30,11 @@ class CameraNode(Node):
         self.declare_parameter("topic_name", "camera1/camera/image_raw")
         self.declare_parameter("model_path", default_model_path)
         self.declare_parameter("device_name", "AUTO")  # //
+        self.declare_parameter("visionFeedback_topic_name", "vision_feedback")
         topic_name = self.get_parameter("topic_name").value
         model_path = self.get_parameter("model_path").value
         device_name = self.get_parameter("device_name").value
+        vision_feedback_topic_name = self.get_parameter("visionFeedback_topic_name").value
 
         # 거리 계산
         self.declare_parameter("camera_matrix.data", [0.0] * 9)
@@ -93,6 +95,9 @@ class CameraNode(Node):
         self.vision_pub = self.create_publisher(
             Vision2LocalObserv, "/vision_packages", 10
         )
+        self.vision_feedback_pub = self.create_publisher(
+            VSFeedback, vision_feedback_topic_name, 10
+        )
         self.timer = self.create_timer(1 / 30, self.display_timer_callback)
 
     def image_callback(self, msg):
@@ -127,6 +132,12 @@ class CameraNode(Node):
         message.header.frame_id = "camera"
         message.status = status
         self.vision_pub.publish(message)
+        self.publish_vision_feedback()
+
+    def publish_vision_feedback(self, ball_edge_flags=0):
+        message = VSFeedback()
+        message.ball_edge_flags = ball_edge_flags
+        self.vision_feedback_pub.publish(message)
 
     def process_latest_frame(self):
         while not self.stop_event.is_set():
@@ -152,9 +163,12 @@ class CameraNode(Node):
                     letterbox_scale=result.letterbox_scale,
                     letterbox_pad=result.letterbox_pad,
                 )
-                message = self.message_builder.build(result, distance_context)
+                message, ball_edge_flags = self.message_builder.build(
+                    result, distance_context
+                )
                 message.header.stamp = self.get_clock().now().to_msg()
                 self.vision_pub.publish(message)
+                self.publish_vision_feedback(ball_edge_flags)
             except (cv.error, RuntimeError, ValueError, TypeError, IndexError) as error:
                 self.get_logger().error(f"비전 처리 실패: {error}")
                 self.publish_status(3)

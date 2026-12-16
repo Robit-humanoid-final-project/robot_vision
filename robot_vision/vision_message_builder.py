@@ -1,4 +1,4 @@
-from humanoid_interfaces.msg import Vision2LocalObserv, VisionDetection, VisionObstacle
+from humanoid_interfaces.msg import VSFeedback, Vision2LocalObserv, VisionDetection, VisionObstacle
 
 
 class VisionMessageBuilder:
@@ -12,6 +12,7 @@ class VisionMessageBuilder:
 
         position_error = False
         detection_id = 0
+        ball_edge_flags = 0
         for detection in result.detections:
             class_id = detection["class_id"]
             confidence = detection["confidence"]
@@ -21,13 +22,17 @@ class VisionMessageBuilder:
                 x1, y1, x2, y2 = detection["bbox"]
                 frame_h, frame_w = result.processed_image.shape[:2]
                 pad_x, pad_y = result.letterbox_pad
-                ball_touches_frame_edge = (
-                    x1 <= pad_x + 1
-                    or y1 <= pad_y + 1
-                    or x2 >= frame_w - pad_x - 1
-                    or y2 >= frame_h - pad_y - 1
-                )
-                if ball_touches_frame_edge:
+                detection_edge_flags = 0
+                if x1 <= pad_x + 1:
+                    detection_edge_flags |= VSFeedback.BALL_EDGE_LEFT
+                if y1 <= pad_y + 1:
+                    detection_edge_flags |= VSFeedback.BALL_EDGE_TOP
+                if x2 >= frame_w - pad_x - 1:
+                    detection_edge_flags |= VSFeedback.BALL_EDGE_RIGHT
+                if y2 >= frame_h - pad_y - 1:
+                    detection_edge_flags |= VSFeedback.BALL_EDGE_BOTTOM
+                ball_edge_flags |= detection_edge_flags
+                if detection_edge_flags:
                     continue
                 distance = self.distance_estimator.compute_distance_A(
                     bbox=detection["bbox"],
@@ -118,4 +123,4 @@ class VisionMessageBuilder:
             message.status = 1
 
         # ros2 topic echo /vision_packages
-        return message
+        return message, ball_edge_flags
