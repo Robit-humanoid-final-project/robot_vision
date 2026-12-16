@@ -68,7 +68,7 @@ class PanTiltNode(Node):
         #     self.tilt = self.default_tilt
         #     self.sweep_active = True
         #     self.sweep_continuous = True
-        if message.vision_mode == 2:
+        if message.vision_mode in (2, 3):
             self.pan = 0
             self.tilt = self.kick_tilt
             self.sweep_active = False
