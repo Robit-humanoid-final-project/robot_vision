@@ -54,6 +54,7 @@ class Detector:
 
         self.detections = []
         self.intersections = []
+        best_ball_detection = None
         # analysis_img = display_img
 
         for pred in predictions:
@@ -103,27 +104,51 @@ class Detector:
                     cv.circle(display_img, point, 6, (0, 0, 0), -1)
                     cv.circle(display_img, point, 3, (255, 255, 255), -1)
                 else:
-                    self.detections.append(
-                        {
-                            "class_id": class_id,
-                            "bbox": (x1, y1, x2, y2),
-                            "confidence": float(conf),
-                        }
-                    )
+                    detection = {
+                        "class_id": class_id,
+                        "bbox": (x1, y1, x2, y2),
+                        "confidence": float(conf),
+                    }
+                    self.detections.append(detection)
+                    if class_id == 0 and (
+                        best_ball_detection is None
+                        or detection["confidence"] > best_ball_detection["confidence"]
+                    ):
+                        best_ball_detection = detection
 
                 # 바운딩 박스
-                cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
+                if class_id != 0:
+                    cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
 
-                label = f"Class ID:{class_id} ({conf:.2f})"
-                cv.putText(
-                    display_img,
-                    label,
-                    (x1, max(15, y1 - 10)),
-                    cv.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (255, 255, 255),
-                    2,
-                )
+                    label = f"Class ID:{class_id} ({conf:.2f})"
+                    cv.putText(
+                        display_img,
+                        label,
+                        (x1, max(15, y1 - 10)),
+                        cv.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (255, 255, 255),
+                        2,
+                    )
+
+        if best_ball_detection is not None:
+            self.detections = [
+                detection
+                for detection in self.detections
+                if detection["class_id"] != 0 or detection is best_ball_detection
+            ]
+            x1, y1, x2, y2 = best_ball_detection["bbox"]
+            confidence = best_ball_detection["confidence"]
+            cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
+            cv.putText(
+                display_img,
+                f"Class ID:0 ({confidence:.2f})",
+                (x1, max(15, y1 - 10)),
+                cv.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (255, 255, 255),
+                2,
+            )
 
         return display_img
 
