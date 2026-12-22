@@ -11,6 +11,9 @@ def generate_launch_description():
     vision_yaml_file_path = PathJoinSubstitution(
         [FindPackageShare("robot_vision"), "config", "vision.yaml"]
     )
+    vision_local_yaml_file_path = PathJoinSubstitution(
+        [FindPackageShare("robot_vision"), "config", "vision_local.yaml"]
+    )
     return LaunchDescription(
         [
             Node(
@@ -19,7 +22,11 @@ def generate_launch_description():
                 name="camera_node",
                 output="screen",
                 emulate_tty=True,
-                parameters=[camera_info_yaml_file_path, vision_yaml_file_path],
+                parameters=[
+                    camera_info_yaml_file_path,
+                    vision_yaml_file_path,
+                    vision_local_yaml_file_path,
+                ],
             ),
             Node(
                 package="robot_vision",
