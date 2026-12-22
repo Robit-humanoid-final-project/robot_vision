@@ -6,12 +6,18 @@ from openvino import Core
 
 
 class Detector:
-    def __init__(self, model_path: str, device_name: str = "AUTO"):
+    def __init__(
+        self,
+        model_path: str,
+        device_name: str = "AUTO",
+        intersection_nms_iou_threshold: float = 0.85,
+    ):
         self.core = Core()
         self.model = self.core.read_model(model=model_path)
         self.compiled_model = self.core.compile_model(
             model=self.model, device_name=device_name
         )
+        self.intersection_nms_iou_threshold = intersection_nms_iou_threshold
 
         self.input_layer = self.compiled_model.input(0)
         self.output_layer = self.compiled_model.output(0)
@@ -42,6 +48,56 @@ class Detector:
 
         return np.expand_dims(tensor, axis=0), gray
 
+    def _deduplicate_intersections(self, candidates):
+        if not candidates:
+            return []
+
+        kept = []
+        ordered = sorted(
+            candidates,
+            key=lambda candidate: candidate["confidence"],
+            reverse=True,
+        )
+
+        for candidate in ordered:
+            x1, y1, x2, y2 = candidate["bbox"]
+            candidate_w = x2 - x1
+            candidate_h = y2 - y1
+            candidate_area = candidate_w * candidate_h
+            is_duplicate = False
+
+            for existing in kept:
+                if candidate["class_id"] != existing["class_id"]:
+                    continue
+
+                ex1, ey1, ex2, ey2 = existing["bbox"]
+                overlap_x1 = max(x1, ex1)
+                overlap_y1 = max(y1, ey1)
+                overlap_x2 = min(x2, ex2)
+                overlap_y2 = min(y2, ey2)
+                overlap_w = max(0, overlap_x2 - overlap_x1)
+                overlap_h = max(0, overlap_y2 - overlap_y1)
+                overlap_area = overlap_w * overlap_h
+                existing_area = (ex2 - ex1) * (ey2 - ey1)
+                union_area = candidate_area + existing_area - overlap_area
+                iou = overlap_area / union_area if union_area > 0 else 0.0
+
+                if iou >= self.intersection_nms_iou_threshold:
+                    is_duplicate = True
+                    break
+
+            if not is_duplicate:
+                kept.append(candidate)
+
+        return [
+            {
+                "class_id": candidate["class_id"],
+                "point": candidate["point"],
+                "confidence": candidate["confidence"],
+            }
+            for candidate in kept
+        ]
+
     def postprocess(
         self, results: np.ndarray, display_img: np.ndarray, conf_threshold=0.3
     ):
@@ -53,7 +109,7 @@ class Detector:
         predictions = results[0]
 
         self.detections = []
-        self.intersections = []
+        intersection_candidates = []
         best_ball_detection = None
         # analysis_img = display_img
 
@@ -94,15 +150,14 @@ class Detector:
                             point = ((x1 + x2) // 2, y1)
                         case _:
                             point = ((x1 + x2) // 2, (y1 + y2) // 2)
-                    self.intersections.append(
+                    intersection_candidates.append(
                         {
                             "class_id": class_id,
                             "point": point,
                             "confidence": float(conf),
+                            "bbox": (x1, y1, x2, y2),
                         }
                     )
-                    cv.circle(display_img, point, 6, (0, 0, 0), -1)
-                    cv.circle(display_img, point, 3, (255, 255, 255), -1)
                 else:
                     detection = {
                         "class_id": class_id,
@@ -130,6 +185,12 @@ class Detector:
                         (255, 255, 255),
                         2,
                     )
+
+        self.intersections = self._deduplicate_intersections(intersection_candidates)
+        for intersection in self.intersections:
+            point = intersection["point"]
+            cv.circle(display_img, point, 6, (0, 0, 0), -1)
+            cv.circle(display_img, point, 3, (255, 255, 255), -1)
 
         if best_ball_detection is not None:
             self.detections = [

@@ -31,10 +31,14 @@ class CameraNode(Node):
         self.declare_parameter("model_path", default_model_path)
         self.declare_parameter("device_name", "AUTO")  # //
         self.declare_parameter("visionFeedback_topic_name", "vision_feedback")
+        self.declare_parameter("intersection_nms_iou_threshold", 0.85)
         topic_name = self.get_parameter("topic_name").value
         model_path = self.get_parameter("model_path").value
         device_name = self.get_parameter("device_name").value
         vision_feedback_topic_name = self.get_parameter("visionFeedback_topic_name").value
+        intersection_nms_iou_threshold = self.get_parameter(
+            "intersection_nms_iou_threshold"
+        ).value
 
         # 거리 계산
         self.declare_parameter("camera_matrix.data", [0.0] * 9)
@@ -64,7 +68,11 @@ class CameraNode(Node):
         self.bridge = CvBridge()
         # OpenVINO 추론 model
         self.pipeline = VisionPipeline(
-            Detector(model_path=model_path, device_name=device_name),
+            Detector(
+                model_path=model_path,
+                device_name=device_name,
+                intersection_nms_iou_threshold=intersection_nms_iou_threshold,
+            ),
             HSV(),
         )
         self.message_builder = VisionMessageBuilder(self.distance_estimator)
