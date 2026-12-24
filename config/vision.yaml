@@ -10,4 +10,4 @@
 
     camera_tilt_deg: 30.0 # 아래 -> (+), 위 -> (-)
     camera_kick_tilt_deg: 70.0
-    intersection_nms_iou_threshold: 0.70 # bbox 겹치는 비율 기준점
+    intersection_nms_iou_threshold: 0.55 # bbox 겹치는 비율 기준점
