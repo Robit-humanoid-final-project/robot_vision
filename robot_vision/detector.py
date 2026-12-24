@@ -11,13 +11,25 @@ class Detector:
         model_path: str,
         device_name: str = "AUTO",
         intersection_nms_iou_threshold: float = 0.85,
+        intersection_nms_ios_threshold: float = 0.75,
+        intersection_nms_center_distance_ratio: float = 0.30,
     ):
+        if not 0.0 <= intersection_nms_ios_threshold <= 1.0:
+            raise ValueError("intersection_nms_ios_threshold must be between 0 and 1")
+        if not 0.0 <= intersection_nms_center_distance_ratio <= 1.0:
+            raise ValueError(
+                "intersection_nms_center_distance_ratio must be between 0 and 1"
+            )
         self.core = Core()
         self.model = self.core.read_model(model=model_path)
         self.compiled_model = self.core.compile_model(
             model=self.model, device_name=device_name
         )
         self.intersection_nms_iou_threshold = intersection_nms_iou_threshold
+        self.intersection_nms_ios_threshold = intersection_nms_ios_threshold
+        self.intersection_nms_center_distance_ratio = (
+            intersection_nms_center_distance_ratio
+        )
 
         self.input_layer = self.compiled_model.input(0)
         self.output_layer = self.compiled_model.output(0)
@@ -71,6 +83,8 @@ class Detector:
                     continue
 
                 ex1, ey1, ex2, ey2 = existing["bbox"]
+                existing_w = ex2 - ex1
+                existing_h = ey2 - ey1
                 overlap_x1 = max(x1, ex1)
                 overlap_y1 = max(y1, ey1)
                 overlap_x2 = min(x2, ex2)
@@ -78,11 +92,25 @@ class Detector:
                 overlap_w = max(0, overlap_x2 - overlap_x1)
                 overlap_h = max(0, overlap_y2 - overlap_y1)
                 overlap_area = overlap_w * overlap_h
-                existing_area = (ex2 - ex1) * (ey2 - ey1)
+                existing_area = existing_w * existing_h
                 union_area = candidate_area + existing_area - overlap_area
                 iou = overlap_area / union_area if union_area > 0 else 0.0
+                smaller_area = min(candidate_area, existing_area)
+                ios = overlap_area / smaller_area if smaller_area > 0 else 0.0
+                shorter_side = min(candidate_w, candidate_h, existing_w, existing_h)
+                center_dx = (x1 + x2 - ex1 - ex2) / 2.0
+                center_dy = (y1 + y2 - ey1 - ey2) / 2.0
+                center_distance_squared = center_dx * center_dx + center_dy * center_dy
+                center_limit = (
+                    self.intersection_nms_center_distance_ratio * shorter_side
+                )
 
-                if iou >= self.intersection_nms_iou_threshold:
+                # iou or (ios and center distance)
+                if iou >= self.intersection_nms_iou_threshold or (
+                    overlap_area > 0
+                    and ios >= self.intersection_nms_ios_threshold
+                    and center_distance_squared <= center_limit * center_limit
+                ):
                     is_duplicate = True
                     break
 
@@ -193,7 +221,9 @@ class Detector:
             if detection["class_id"] != 0:
                 self._draw_detection(display_img, detection)
 
-        kept_intersections = self._deduplicate_intersections(intersection_candidates, include_bbox=True)
+        kept_intersections = self._deduplicate_intersections(
+            intersection_candidates, include_bbox=True
+        )
         for intersection in kept_intersections:
             self._draw_detection(display_img, intersection)
         self.intersections = [

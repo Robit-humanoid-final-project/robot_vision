@@ -32,12 +32,20 @@ class CameraNode(Node):
         self.declare_parameter("device_name", "AUTO")  # //
         self.declare_parameter("visionFeedback_topic_name", "vision_feedback")
         self.declare_parameter("intersection_nms_iou_threshold", 0.85)
+        self.declare_parameter("intersection_nms_ios_threshold", 0.75)
+        self.declare_parameter("intersection_nms_center_distance_ratio", 0.30)
         topic_name = self.get_parameter("topic_name").value
         model_path = self.get_parameter("model_path").value
         device_name = self.get_parameter("device_name").value
         vision_feedback_topic_name = self.get_parameter("visionFeedback_topic_name").value
         intersection_nms_iou_threshold = self.get_parameter(
             "intersection_nms_iou_threshold"
+        ).value
+        intersection_nms_ios_threshold = self.get_parameter(
+            "intersection_nms_ios_threshold"
+        ).value
+        intersection_nms_center_distance_ratio = self.get_parameter(
+            "intersection_nms_center_distance_ratio"
         ).value
 
         # 거리 계산
@@ -72,6 +80,8 @@ class CameraNode(Node):
                 model_path=model_path,
                 device_name=device_name,
                 intersection_nms_iou_threshold=intersection_nms_iou_threshold,
+                intersection_nms_ios_threshold=intersection_nms_ios_threshold,
+                intersection_nms_center_distance_ratio=intersection_nms_center_distance_ratio,
             ),
             HSV(),
         )
