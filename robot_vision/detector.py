@@ -48,7 +48,7 @@ class Detector:
 
         return np.expand_dims(tensor, axis=0), gray
 
-    def _deduplicate_intersections(self, candidates):
+    def _deduplicate_intersections(self, candidates, *, include_bbox=False):
         if not candidates:
             return []
 
@@ -89,6 +89,8 @@ class Detector:
             if not is_duplicate:
                 kept.append(candidate)
 
+        if include_bbox:
+            return kept
         return [
             {
                 "class_id": candidate["class_id"],
@@ -97,6 +99,22 @@ class Detector:
             }
             for candidate in kept
         ]
+
+    @staticmethod
+    def _draw_detection(display_img, detection):
+        x1, y1, x2, y2 = detection["bbox"]
+        class_id = detection["class_id"]
+        confidence = detection["confidence"]
+        cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
+        cv.putText(
+            display_img,
+            f"Class ID:{class_id} ({confidence:.2f})",
+            (x1, max(15, y1 - 10)),
+            cv.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            (255, 255, 255),
+            2,
+        )
 
     def postprocess(
         self, results: np.ndarray, display_img: np.ndarray, conf_threshold=0.3
@@ -171,22 +189,21 @@ class Detector:
                     ):
                         best_ball_detection = detection
 
-                # 바운딩 박스
-                if class_id != 0:
-                    cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
+        for detection in self.detections:
+            if detection["class_id"] != 0:
+                self._draw_detection(display_img, detection)
 
-                    label = f"Class ID:{class_id} ({conf:.2f})"
-                    cv.putText(
-                        display_img,
-                        label,
-                        (x1, max(15, y1 - 10)),
-                        cv.FONT_HERSHEY_SIMPLEX,
-                        0.6,
-                        (255, 255, 255),
-                        2,
-                    )
-
-        self.intersections = self._deduplicate_intersections(intersection_candidates)
+        kept_intersections = self._deduplicate_intersections(intersection_candidates, include_bbox=True)
+        for intersection in kept_intersections:
+            self._draw_detection(display_img, intersection)
+        self.intersections = [
+            {
+                "class_id": intersection["class_id"],
+                "point": intersection["point"],
+                "confidence": intersection["confidence"],
+            }
+            for intersection in kept_intersections
+        ]
         for intersection in self.intersections:
             point = intersection["point"]
             cv.circle(display_img, point, 6, (0, 0, 0), -1)
@@ -198,18 +215,7 @@ class Detector:
                 for detection in self.detections
                 if detection["class_id"] != 0 or detection is best_ball_detection
             ]
-            x1, y1, x2, y2 = best_ball_detection["bbox"]
-            confidence = best_ball_detection["confidence"]
-            cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
-            cv.putText(
-                display_img,
-                f"Class ID:0 ({confidence:.2f})",
-                (x1, max(15, y1 - 10)),
-                cv.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (255, 255, 255),
-                2,
-            )
+            self._draw_detection(display_img, best_ball_detection)
 
         return display_img
 
