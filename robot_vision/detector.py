@@ -1,8 +1,7 @@
 import cv2 as cv
 import numpy as np
 from openvino import Core
-
-# from robot_vision.line_intersection import FindIntersection
+from robot_vision.line_intersection import FindLOrientation
 
 
 class Detector:
@@ -134,9 +133,12 @@ class Detector:
         class_id = detection["class_id"]
         confidence = detection["confidence"]
         cv.rectangle(display_img, (x1, y1), (x2, y2), (255, 255, 255), 2)
+        label = f"Class ID:{class_id} ({confidence:.2f})"
+        if class_id == 2:
+            label += f" ori:{detection.get('orientation', 0)}"
         cv.putText(
             display_img,
-            f"Class ID:{class_id} ({confidence:.2f})",
+            label,
             (x1, max(15, y1 - 10)),
             cv.FONT_HERSHEY_SIMPLEX,
             0.6,
@@ -183,25 +185,29 @@ class Detector:
                     continue
 
                 if class_id in (2, 3, 4):  # L, T, X 인식한 경우 해당 부분 교차점 분석
-                    # intersection = FindIntersection(
-                    #     analysis_img, (x1, y1, x2, y2)
-                    # )
-                    # if intersection is not None:
-                    #     local_x, local_y = intersection
-                    #     point = (x1 + local_x, y1 + local_y)
                     match class_id:
                         case 2:
-                            point = ((x1 + x2) // 2, int(y1 + (y2 - y1) * 0.2))
+                            analyzed = FindLOrientation(
+                                display_img,
+                                (x1, y1, x2, y2),
+                            )
+                            point, orientation = analyzed
+                            if point is None:
+                                point = ((x1 + x2) // 2, int(y1 + (y2 - y1) * 0.2))
+                                orientation = 0
                         case 3:
                             point = ((x1 + x2) // 2, y1)
+                            orientation = 0
                         case _:
                             point = ((x1 + x2) // 2, (y1 + y2) // 2)
+                            orientation = 0
                     intersection_candidates.append(
                         {
                             "class_id": class_id,
                             "point": point,
                             "confidence": float(conf),
                             "bbox": (x1, y1, x2, y2),
+                            "orientation": orientation,
                         }
                     )
                 else:
@@ -231,6 +237,7 @@ class Detector:
                 "class_id": intersection["class_id"],
                 "point": intersection["point"],
                 "confidence": intersection["confidence"],
+                "orientation": intersection.get("orientation", 0),
             }
             for intersection in kept_intersections
         ]

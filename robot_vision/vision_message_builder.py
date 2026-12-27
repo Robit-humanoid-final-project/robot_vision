@@ -77,6 +77,7 @@ class VisionMessageBuilder:
             detection_message.x = float(distance[0])
             detection_message.y = float(distance[1])
             detection_message.confidence = intersection["confidence"]
+            detection_message.orientation = intersection.get("orientation", 0)
             message.detections.append(detection_message)
 
         for x, y, width, height in result.goalpost_bboxes:
