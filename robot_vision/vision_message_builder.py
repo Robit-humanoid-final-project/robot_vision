@@ -97,6 +97,7 @@ class VisionMessageBuilder:
             detection_message.y = float(distance[1])
             detection_message.confidence = 1.0
             detection_message.bbox_area = float(max(0, width) * max(0, height))
+            detection_message.bbox_xywh = [int(x), int(y), int(width), int(height)]
             message.detections.append(detection_message)
 
         for x, y, width, height, obstacle_id in result.obstacle_bboxes:
